@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Monitor Ciudadano · Panel de administración</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<style>
+:root{--p:#00796B;--pd:#00574d;--bg:#f4f9f8;--card:#fff;--tx:#1c2b29;--mut:#5c706d;--bd:#dbe7e5}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx)}
+[hidden]{display:none!important}
+button{font:inherit;cursor:pointer}
+.btn{background:var(--p);color:#fff;border:0;border-radius:10px;padding:10px 16px;font-weight:600}
+.btn:hover{background:var(--pd)} .btn:disabled{opacity:.5;cursor:default}
+.btn.ghost{background:transparent;color:#fff;border:1px solid rgba(255,255,255,.6)}
+input,select{font:inherit;padding:10px 12px;border:1px solid var(--bd);border-radius:10px;background:#fff;width:100%}
+/* login */
+#login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.login-box{background:var(--card);padding:32px;border-radius:18px;width:min(380px,100%);box-shadow:0 8px 30px rgba(0,0,0,.08)}
+.logo{width:64px;height:64px;border-radius:50%;background:var(--p);color:#fff;display:grid;place-items:center;font-size:30px;margin:0 auto 12px}
+.login-box h1{text-align:center;color:var(--p);margin:0 0 4px;font-size:1.5rem}
+.login-box p{text-align:center;color:var(--mut);margin:0 0 20px}
+.login-box label{display:block;font-size:.85rem;color:var(--mut);margin:12px 0 4px}
+.err{color:#c62828;font-size:.9rem;min-height:1.2em;margin-top:10px}
+/* app */
+header{background:var(--p);color:#fff;display:flex;align-items:center;gap:12px;padding:12px 20px}
+header h1{font-size:1.15rem;margin:0;flex:1}
+header span{font-size:.85rem;opacity:.9}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;padding:16px 20px 4px}
+.stat{background:var(--card);border-radius:14px;padding:12px 14px;border-left:5px solid var(--c,var(--p));box-shadow:0 1px 4px rgba(0,0,0,.05)}
+.stat b{font-size:1.6rem;display:block;color:var(--c,var(--p))} .stat small{color:var(--mut)}
+.filters{display:flex;gap:10px;padding:12px 20px;flex-wrap:wrap}
+.filters select{width:auto;min-width:170px}
+main{display:grid;grid-template-columns:1.4fr 1fr;gap:16px;padding:0 20px 20px}
+#map{height:calc(100vh - 250px);min-height:380px;border-radius:16px;border:1px solid var(--bd)}
+.list{background:var(--card);border-radius:16px;border:1px solid var(--bd);height:calc(100vh - 250px);min-height:380px;overflow:auto}
+.item{padding:12px 14px;border-bottom:1px solid var(--bd);cursor:pointer;display:grid;gap:5px}
+.item:hover,.item.on{background:#e8f3f1}
+.item .t{font-weight:600} .item .m{font-size:.8rem;color:var(--mut)}
+.chip{display:inline-block;padding:2px 10px;border-radius:99px;font-size:.75rem;font-weight:700;color:var(--c);background:color-mix(in srgb,var(--c) 14%,white)}
+.bar{height:6px;background:#e3eeec;border-radius:3px;overflow:hidden} .bar i{display:block;height:100%;background:var(--c)}
+.empty{padding:30px;text-align:center;color:var(--mut)}
+/* drawer */
+.drawer{position:fixed;top:0;right:0;bottom:0;width:min(400px,100%);background:#fff;box-shadow:-8px 0 30px rgba(0,0,0,.15);transform:translateX(105%);transition:transform .25s;z-index:1000;overflow:auto;padding:18px}
+.drawer.open{transform:none}
+.drawer img{width:100%;max-height:230px;object-fit:cover;border-radius:12px;margin:10px 0}
+.drawer h2{margin:6px 0 4px;font-size:1.2rem}
+.drawer .row{margin:12px 0} .drawer label{font-size:.85rem;color:var(--mut);display:block;margin-bottom:4px}
+.close{float:right;background:none;border:0;font-size:1.6rem;color:var(--mut)}
+input[type=range]{padding:0}
+.ok{color:#2e7d32;font-size:.9rem;margin-top:8px}
+@media(max-width:900px){main{grid-template-columns:1fr}#map{height:360px}.list{height:auto;max-height:420px}}
+</style>
+</head>
+<body>
+
+<section id="login">
+  <div class="login-box">
+    <div class="logo">&#128205;</div>
+    <h1>Monitor Ciudadano</h1>
+    <p>Panel de administración</p>
+    <label for="correo">Correo</label><input id="correo" type="email" autocomplete="username">
+    <label for="clave">Contraseña</label><input id="clave" type="password" autocomplete="current-password">
+    <button class="btn" id="entrar" style="width:100%;margin-top:18px">Iniciar sesión</button>
+    <div class="err" id="login-err"></div>
+  </div>
+</section>
+
+<section id="app" hidden>
+  <header>
+    <h1>&#128205; Monitor Ciudadano · Administración</h1>
+    <span id="quien"></span>
+    <button class="btn ghost" id="salir">Cerrar sesión</button>
+  </header>
+  <div class="stats" id="stats"></div>
+  <div class="filters">
+    <select id="f-estado"><option value="">Todos los estados</option></select>
+    <select id="f-cat"><option value="">Todas las categorías</option></select>
+  </div>
+  <main>
+    <div id="map"></div>
+    <div class="list" id="lista"></div>
+  </main>
+  <aside class="drawer" id="drawer"></aside>
+</section>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.min.js"></script>
+<script>
+// ====== Configuración (clave PUBLISHABLE; nunca pongas aquí la secret key) ======
+const SUPABASE_URL = "https://vffkheuztgwtgrsrrdhs.supabase.co";
+const SUPABASE_KEY = "sb_publishable_-cPz6onEw846ZYDWcgFPbQ_FQgHe43K";
+const sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+const ESTADOS = {
+  pendiente:  ["Pendiente",  "#F9A825", 0],
+  en_proceso: ["En proceso", "#1976D2", 50],
+  completado: ["Completado", "#2E7D32", 100],
+  rechazado:  ["Rechazado",  "#C62828", 0]
+};
+const CATS = { alumbrado:"Alumbrado", calles:"Calles y baches", alcantarillado:"Alcantarillado",
+               agua:"Agua potable", basura:"Basura", otro:"Otro" };
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fecha = iso => new Date(iso).toLocaleString("es-MX", { dateStyle:"medium", timeStyle:"short" });
+const chip = e => `<span class="chip" style="--c:${(ESTADOS[e]||[,"#888"])[1]}">${esc((ESTADOS[e]||[e])[0])}</span>`;
+
+let map, capa, datos = [], seleccionado = null, marcadores = {}, primeraVez = true;
+
+// ====== Sesión ======
+async function entrarSiAdmin(user) {
+  const { data: perfil } = await sb.from("profiles").select("nombre,email,rol").eq("id", user.id).single();
+  if (!perfil || perfil.rol !== "administrador") {
+    await sb.auth.signOut();
+    $("login-err").textContent = "Esta cuenta no tiene permisos de administrador.";
+    return false;
+  }
+  $("quien").textContent = perfil.email || user.email;
+  $("login").hidden = true; $("app").hidden = false;
+  iniciarMapa(); await cargar(); suscribirse();
+  return true;
+}
+
+$("entrar").onclick = async () => {
+  $("login-err").textContent = ""; $("entrar").disabled = true;
+  const { data, error } = await sb.auth.signInWithPassword({ email: $("correo").value.trim(), password: $("clave").value });
+  if (error) $("login-err").textContent = "Correo o contraseña incorrectos.";
+  else await entrarSiAdmin(data.user);
+  $("entrar").disabled = false;
+};
+$("clave").addEventListener("keydown", e => { if (e.key === "Enter") $("entrar").click(); });
+$("salir").onclick = async () => { await sb.auth.signOut(); location.reload(); };
+
+(async () => {
+  const { data } = await sb.auth.getSession();
+  if (data.session) await entrarSiAdmin(data.session.user);
+})();
+
+// ====== Mapa ======
+function iniciarMapa() {
+  if (map) return;
+  map = L.map("map").setView([25.7935, -108.9859], 12); // Los Mochis, Sinaloa
+  L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+    maxZoom: 19, attribution: "&copy; OpenStreetMap"
+  }).addTo(map);
+  capa = L.layerGroup().addTo(map);
+}
+
+// ====== Datos ======
+async function cargar() {
+  const { data, error } = await sb.from("reportes")
+    .select("*, profiles(nombre,email)").order("creado_en", { ascending: false });
+  if (error) { $("lista").innerHTML = `<div class="empty">Error: ${esc(error.message)}</div>`; return; }
+  datos = data;
+  pintar();
+  if (seleccionado) { const r = datos.find(x => x.id === seleccionado); if (r) abrirDetalle(r, false); }
+}
+
+function suscribirse() {
+  sb.channel("reportes-admin")
+    .on("postgres_changes", { event: "*", schema: "public", table: "reportes" }, () => cargar())
+    .subscribe();
+}
+
+function filtrados() {
+  const e = $("f-estado").value, c = $("f-cat").value;
+  return datos.filter(r => (!e || r.estado === e) && (!c || r.categoria === c));
+}
+
+function pintar() {
+  // Contadores
+  const n = e => datos.filter(r => r.estado === e).length;
+  $("stats").innerHTML =
+    `<div class="stat"><b>${datos.length}</b><small>Total</small></div>` +
+    Object.keys(ESTADOS).map(k => `<div class="stat" style="--c:${ESTADOS[k][1]}"><b>${n(k)}</b><small>${ESTADOS[k][0]}</small></div>`).join("");
+
+  const lista = filtrados();
+  // Lista
+  $("lista").innerHTML = lista.length ? lista.map(r => `
+    <div class="item ${r.id === seleccionado ? "on" : ""}" data-id="${esc(r.id)}">
+      <div class="t">${esc(r.titulo)}</div>
+      <div class="m">${esc(CATS[r.categoria] || r.categoria)} · ${esc(r.profiles?.nombre || r.profiles?.email || "—")} · ${fecha(r.creado_en)}</div>
+      <div style="display:flex;gap:10px;align-items:center">${chip(r.estado)}
+        <div class="bar" style="flex:1;--c:${(ESTADOS[r.estado]||[,"#888"])[1]}"><i style="width:${+r.avance||0}%"></i></div>
+        <small>${+r.avance || 0}%</small></div>
+    </div>`).join("") : `<div class="empty">No hay reportes con esos filtros.</div>`;
+  $("lista").querySelectorAll(".item").forEach(el =>
+    el.onclick = () => abrirDetalle(datos.find(r => r.id === el.dataset.id), true));
+
+  // Marcadores
+  capa.clearLayers(); marcadores = {};
+  lista.forEach(r => {
+    const color = (ESTADOS[r.estado] || [,"#888"])[1];
+    const m = L.circleMarker([r.latitud, r.longitud], { radius: 10, color: "#fff", weight: 2, fillColor: color, fillOpacity: .95 })
+      .bindTooltip(`${esc(r.titulo)} · ${esc((ESTADOS[r.estado]||[r.estado])[0])}`)
+      .on("click", () => abrirDetalle(r, false)).addTo(capa);
+    marcadores[r.id] = m;
+  });
+  if (primeraVez && lista.length) { map.fitBounds(L.featureGroup(Object.values(marcadores)).getBounds().pad(.3), { maxZoom: 16 }); primeraVez = false; }
+}
+
+["f-estado", "f-cat"].forEach(id => $(id).onchange = pintar);
+Object.entries(ESTADOS).forEach(([k, v]) => $("f-estado").insertAdjacentHTML("beforeend", `<option value="${k}">${v[0]}</option>`));
+Object.entries(CATS).forEach(([k, v]) => $("f-cat").insertAdjacentHTML("beforeend", `<option value="${k}">${v}</option>`));
+
+// ====== Detalle y gestión del ciclo de vida ======
+function abrirDetalle(r, centrar) {
+  if (!r) return;
+  seleccionado = r.id;
+  if (centrar) map.setView([r.latitud, r.longitud], 17);
+  $("lista").querySelectorAll(".item").forEach(el => el.classList.toggle("on", el.dataset.id === r.id));
+  const foto = /^https:\/\//.test(r.foto_url || "") ? `<img src="${esc(r.foto_url)}" alt="Evidencia">` : "";
+  $("drawer").innerHTML = `
+    <button class="close" id="cerrar" aria-label="Cerrar">&times;</button>
+    <h2>${esc(r.titulo)}</h2>
+    <div>${chip(r.estado)} <small>${esc(CATS[r.categoria] || r.categoria)}</small></div>
+    ${foto}
+    <p>${esc(r.descripcion || "Sin descripción")}</p>
+    <small>Reportó: ${esc(r.profiles?.nombre || "—")} (${esc(r.profiles?.email || "")})<br>
+    Enviado: ${fecha(r.creado_en)}<br>Coordenadas: ${(+r.latitud).toFixed(6)}, ${(+r.longitud).toFixed(6)}</small>
+    <hr>
+    <div class="row"><label for="d-estado">Estado del reporte</label>
+      <select id="d-estado">${Object.entries(ESTADOS).map(([k, v]) => `<option value="${k}" ${k === r.estado ? "selected" : ""}>${v[0]}</option>`).join("")}</select></div>
+    <div class="row"><label for="d-avance">Avance: <b id="d-val">${+r.avance || 0}</b>%</label>
+      <input id="d-avance" type="range" min="0" max="100" step="5" value="${+r.avance || 0}"></div>
+    <button class="btn" id="guardar" style="width:100%">Guardar cambios</button>
+    <div class="ok" id="d-msg"></div>`;
+  $("drawer").classList.add("open");
+  $("cerrar").onclick = () => { $("drawer").classList.remove("open"); seleccionado = null; pintar(); };
+  $("d-avance").oninput = e => $("d-val").textContent = e.target.value;
+  $("d-estado").onchange = e => { const a = ESTADOS[e.target.value][2]; $("d-avance").value = a; $("d-val").textContent = a; };
+  $("guardar").onclick = () => guardar(r.id);
+}
+
+async function guardar(id) {
+  const estado = $("d-estado").value, avance = +$("d-avance").value;
+  $("guardar").disabled = true; $("d-msg").textContent = "";
+  const { data, error } = await sb.from("reportes").update({ estado, avance }).eq("id", id).select();
+  $("guardar").disabled = false;
+  if (error || !data || !data.length) { $("d-msg").style.color = "#c62828"; $("d-msg").textContent = "No se pudo guardar. Verifica tu rol de administrador."; return; }
+  $("d-msg").style.color = ""; $("d-msg").textContent = "Cambios guardados.";
+  await cargar();
+}
+</script>
+</body>
+</html>
